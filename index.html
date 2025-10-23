@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Corazón Interactivo con Partículas</title>
+  <style>
+    body {
+      margin: 0;
+      padding: 0;
+      background: black;
+      overflow: hidden;
+      touch-action: none;
+    }
+    canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="canvas"></canvas>
+
+  <script>
+    const canvas = document.getElementById("canvas");
+    const ctx = canvas.getContext("2d");
+    let particles = [];
+
+    const numParticles = 400; // más ligero para móviles
+    const connectionDistance = 70;
+    const oscillation = 2;
+    const explosionForce = 5;
+    const rebuildDelay = 2000;
+
+    let phase = "stable"; // "stable" | "explode" | "rebuild"
+    let lastPhaseChange = Date.now();
+
+    function resize() {
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = window.innerWidth * dpr;
+      canvas.height = window.innerHeight * dpr;
+      ctx.scale(dpr, dpr);
+    }
+    window.addEventListener("resize", resize);
+    resize();
+
+    function heart(t) {
+      const x = 16 * Math.pow(Math.sin(t), 3);
+      const y =
+        13 * Math.cos(t) -
+        5 * Math.cos(2 * t) -
+        2 * Math.cos(3 * t) -
+        Math.cos(4 * t);
+      return { x, y };
+    }
+
+    function createParticles() {
+      particles = [];
+      const scale = Math.min(window.innerWidth, window.innerHeight) / 45;
+      for (let i = 0; i < numParticles; i++) {
+        const t = Math.random() * Math.PI * 2;
+        const h = heart(t);
+        const r = Math.random() * 0.6 + 0.4;
+        const x = window.innerWidth / 2 + h.x * scale * r;
+        const y = window.innerHeight / 2 - h.y * scale * r;
+        particles.push({
+          baseX: x,
+          baseY: y,
+          x,
+          y,
+          vx: 0,
+          vy: 0,
+          angle: Math.random() * Math.PI * 2,
+          speed: 0.01 + Math.random() * 0.02,
+          radius: oscillation * (0.5 + Math.random())
+        });
+      }
+    }
+
+    createParticles();
+
+    function explode() {
+      phase = "explode";
+      lastPhaseChange = Date.now();
+      for (let p of particles) {
+        const angle = Math.random() * Math.PI * 2;
+        const force = Math.random() * explosionForce;
+        p.vx = Math.cos(angle) * force;
+        p.vy = Math.sin(angle) * force;
+      }
+    }
+
+    function rebuild() {
+      phase = "rebuild";
+      lastPhaseChange = Date.now();
+    }
+
+    function draw() {
+      ctx.fillStyle = "rgba(0,0,0,0.2)";
+      ctx.fillRect(0, 0, window.innerWidth, window.innerHeight);
+      ctx.strokeStyle = "rgba(255,255,255,0.15)";
+      ctx.lineWidth = 0.5;
+
+      // Conexiones (solo cuando no explota)
+      if (phase !== "explode") {
+        for (let i = 0; i < particles.length; i++) {
+          for (let j = i + 1; j < particles.length; j++) {
+            const dx = particles[i].x - particles[j].x;
+            const dy = particles[i].y - particles[j].y;
+            const dist = Math.sqrt(dx * dx + dy * dy);
+            if (dist < connectionDistance) {
+              ctx.globalAlpha = 1 - dist / connectionDistance;
+              ctx.beginPath();
+              ctx.moveTo(particles[i].x, particles[i].y);
+              ctx.lineTo(particles[j].x, particles[j].y);
+              ctx.stroke();
+            }
+          }
+        }
+      }
+
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = "white";
+
+      // Actualizar partículas
+      for (let p of particles) {
+        if (phase === "stable") {
+          p.angle += p.speed;
+          p.x = p.baseX + Math.cos(p.angle) * p.radius;
+          p.y = p.baseY + Math.sin(p.angle) * p.radius;
+        } else if (phase === "explode") {
+          p.x += p.vx;
+          p.y += p.vy;
+          p.vy += 0.05;
+        } else if (phase === "rebuild") {
+          p.x += (p.baseX - p.x) * 0.05;
+          p.y += (p.baseY - p.y) * 0.05;
+        }
+
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 1.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Cambio de fase automático
+      const now = Date.now();
+      if (phase === "stable" && now - lastPhaseChange > 5000) explode();
+      else if (phase === "explode" && now - lastPhaseChange > rebuildDelay) rebuild();
+      else if (phase === "rebuild" && now - lastPhaseChange > 3000) {
+        phase = "stable";
+        lastPhaseChange = now;
+      }
+
+      requestAnimationFrame(draw);
+    }
+
+    draw();
+
+    // 💥 Explosión al tocar la pantalla o hacer clic
+    canvas.addEventListener("click", explode);
+    canvas.addEventListener("touchstart", explode);
+  </script>
+</body>
+</html>
